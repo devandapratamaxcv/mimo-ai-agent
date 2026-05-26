@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>MiMo AI Agent — Demo UI</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:        #0a0a0f;
+    --surface:   #13131a;
+    --border:    #1e1e2e;
+    --orange:    #ff6b2b;
+    --orange2:   #ff9a5c;
+    --text:      #e8e8f0;
+    --muted:     #6b6b80;
+    --green:     #3ddc84;
+    --blue:      #4ea8de;
+    --radius:    12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ── grid bg */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,107,43,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,107,43,.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 48px 24px; }
+
+  /* ── header */
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 56px; }
+  .logo-badge {
+    width: 52px; height: 52px; border-radius: 14px;
+    background: linear-gradient(135deg, var(--orange), var(--orange2));
+    display: grid; place-items: center;
+    font-size: 22px; font-weight: 800; color: #fff;
+    box-shadow: 0 0 32px rgba(255,107,43,.4);
+    flex-shrink: 0;
+  }
+  header h1 { font-size: clamp(1.4rem, 4vw, 2rem); font-weight: 800; letter-spacing: -0.5px; }
+  header h1 span { color: var(--orange); }
+  header p { font-size: .85rem; color: var(--muted); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+
+  /* ── section label */
+  .label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .7rem; font-weight: 500;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--orange); margin-bottom: 12px;
+  }
+
+  /* ── task input area */
+  .task-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  textarea {
+    width: 100%; min-height: 100px;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text);
+    font-family: 'Syne', sans-serif; font-size: 1rem;
+    padding: 14px; resize: vertical;
+    transition: border-color .2s;
+    outline: none;
+  }
+  textarea:focus { border-color: var(--orange); }
+
+  .btn-row { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+
+  button {
+    font-family: 'Syne', sans-serif; font-weight: 700;
+    font-size: .9rem; border: none; border-radius: 8px;
+    cursor: pointer; padding: 12px 24px; transition: all .2s;
+  }
+  .btn-run {
+    background: linear-gradient(135deg, var(--orange), var(--orange2));
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(255,107,43,.3);
+  }
+  .btn-run:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(255,107,43,.45); }
+  .btn-run:active { transform: translateY(0); }
+  .btn-run:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+
+  .btn-clear {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .btn-clear:hover { border-color: var(--muted); color: var(--text); }
+
+  /* ── quick tasks */
+  .quick-tasks { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+  .chip {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .75rem; padding: 6px 14px;
+    border-radius: 999px; cursor: pointer;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted); transition: all .2s;
+  }
+  .chip:hover { border-color: var(--orange); color: var(--orange); }
+
+  /* ── agent log */
+  .log-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .log-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .log-header span { font-size: .8rem; font-weight: 700; letter-spacing: .05em; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .status-dot.running { background: var(--orange); animation: pulse 1s infinite; }
+  .status-dot.done    { background: var(--green); }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  .log-body {
+    padding: 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .82rem; line-height: 1.7;
+    min-height: 200px; max-height: 420px;
+    overflow-y: auto; color: var(--muted);
+  }
+  .log-body::-webkit-scrollbar { width: 6px; }
+  .log-body::-webkit-scrollbar-track { background: transparent; }
+  .log-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .log-line { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 6px; animation: fadein .3s ease; }
+  @keyframes fadein { from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none} }
+
+  .log-icon { flex-shrink: 0; width: 20px; text-align: center; }
+  .log-text  { flex: 1; }
+  .log-text.tool    { color: var(--blue); }
+  .log-text.result  { color: var(--green); }
+  .log-text.answer  { color: var(--text); font-weight: 500; }
+  .log-text.step    { color: var(--orange2); }
+  .log-text.info    { color: var(--muted); }
+
+  .placeholder {
+    text-align: center; padding: 40px 0;
+    color: var(--muted); font-size: .85rem;
+  }
+
+  /* ── stats row */
+  .stats { display: flex; gap: 16px; margin-top: 16px; flex-wrap: wrap; }
+  .stat {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 20px; flex: 1; min-width: 120px;
+  }
+  .stat-val { font-size: 1.5rem; font-weight: 800; color: var(--orange); }
+  .stat-lbl { font-size: .75rem; color: var(--muted); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+
+  /* ── footer */
+  footer { margin-top: 60px; text-align: center; font-size: .78rem; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+  footer a { color: var(--orange); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- header -->
+  <header>
+    <div class="logo-badge">M</div>
+    <div>
+      <h1><span>MiMo</span> AI Agent</h1>
+      <p>// multi-step · tool-use · reasoning</p>
+    </div>
+  </header>
+
+  <!-- quick tasks -->
+  <div class="label">⚡ Quick Tasks</div>
+  <div class="quick-tasks" id="chips"></div>
+
+  <!-- input -->
+  <div class="label">📝 Your Task</div>
+  <div class="task-card">
+    <textarea id="taskInput" placeholder="e.g. Search for Xiaomi MiMo specs, calculate the price difference with competitors, and summarize the findings..."></textarea>
+    <div class="btn-row">
+      <button class="btn-run" id="runBtn" onclick="runAgent()">▶ Run Agent</button>
+      <button class="btn-clear" onclick="clearLog()">✕ Clear</button>
+    </div>
+  </div>
+
+  <!-- log -->
+  <div class="label">🤖 Agent Log</div>
+  <div class="log-card">
+    <div class="log-header">
+      <span>AGENT EXECUTION TRACE</span>
+      <div class="status-dot" id="statusDot"></div>
+    </div>
+    <div class="log-body" id="logBody">
+      <div class="placeholder">Run a task to see the agent think step-by-step...</div>
+    </div>
+  </div>
+
+  <!-- stats -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-val" id="statSteps">0</div>
+      <div class="stat-lbl">steps taken</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="statTools">0</div>
+      <div class="stat-lbl">tools called</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="statTime">0s</div>
+      <div class="stat-lbl">elapsed time</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="statStatus">—</div>
+      <div class="stat-lbl">status</div>
+    </div>
+  </div>
+
+  <footer>
+    Built for <a href="https://mimo.xiaomi.com" target="_blank">Xiaomi MiMo</a> ·
+    <a href="https://github.com" target="_blank">View on GitHub</a>
+  </footer>
+</div>
+
+<script>
+// ── Quick task chips
+const QUICK_TASKS = [
+  "Calculate compound interest: $5000, 8% annual, 10 years",
+  "Search for Xiaomi MiMo V2.5 features and summarize in 3 points",
+  "What is 2^10 + 1337? Explain the result",
+  "Search for AI agent frameworks and compare them briefly",
+];
+
+const chipsEl = document.getElementById("chips");
+QUICK_TASKS.forEach(t => {
+  const c = document.createElement("div");
+  c.className = "chip";
+  c.textContent = t.length > 48 ? t.slice(0,48)+"…" : t;
+  c.onclick = () => { document.getElementById("taskInput").value = t; };
+  chipsEl.appendChild(c);
+});
+
+// ── Mock tool executor (mirrors Python logic)
+function executeTool(name, args) {
+  if (name === "search_web")
+    return `[Mock Search] Top result for "${args.query}": Relevant information found — feature set confirmed via multiple sources.`;
+  if (name === "calculate") {
+    try {
+      const r = Function('"use strict"; return (' + args.expression + ')')();
+      return `Result: ${r}`;
+    } catch(e) { return "Calculation error: " + e.message; }
+  }
+  if (name === "summarize_text") {
+    const words = args.text.split(" ");
+    const n = args.bullet_points || 3;
+    const chunk = Math.max(1, Math.floor(words.length / n));
+    const bullets = Array.from({length:n}, (_,i) => words.slice(i*chunk,(i+1)*chunk).join(" "));
+    return bullets.map(b=>"• "+b).join("\n");
+  }
+  return "Unknown tool.";
+}
+
+// ── Simulated agent steps (mock LLM responses)
+function buildAgentSteps(task) {
+  const lower = task.toLowerCase();
+  const steps = [];
+
+  if (lower.includes("search") || lower.includes("find") || lower.includes("look")) {
+    const q = task.match(/search for (.+?)(?:,|and|$)/i)?.[1] || task;
+    steps.push({ type:"tool", tool:"search_web", args:{ query: q.trim() } });
+  }
+  if (lower.includes("calculat") || /\d+/.test(task)) {
+    const expr = task.match(/[\d\s\+\-\*\/\^\(\)\.]+/g)?.[0]?.trim() || "42 * 1337";
+    steps.push({ type:"tool", tool:"calculate", args:{ expression: expr } });
+  }
+  if (lower.includes("summarize") || lower.includes("summary") || lower.includes("points")) {
+    steps.push({ type:"tool", tool:"summarize_text",
+      args:{ text:"Xiaomi MiMo V2.5 is a flagship reasoning model with multimodal and voice synthesis capabilities, providing full coverage for text image and audio scenarios via OpenAI compatible API.", bullet_points:3 }});
+  }
+  if (steps.length === 0) {
+    steps.push({ type:"tool", tool:"search_web", args:{ query: task } });
+  }
+  return steps;
+}
+
+// ── Log helpers
+let logEl, stepCount, toolCount, startTime;
+
+function addLog(icon, text, cls="info") {
+  const line = document.createElement("div");
+  line.className = "log-line";
+  line.innerHTML = `<span class="log-icon">${icon}</span><span class="log-text ${cls}">${text}</span>`;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setStatus(s) { document.getElementById("statStatus").textContent = s; }
+function setDot(s)    { document.getElementById("statusDot").className = "status-dot " + s; }
+
+function clearLog() {
+  document.getElementById("logBody").innerHTML = '<div class="placeholder">Run a task to see the agent think step-by-step...</div>';
+  document.getElementById("statSteps").textContent = "0";
+  document.getElementById("statTools").textContent = "0";
+  document.getElementById("statTime").textContent  = "0s";
+  document.getElementById("statStatus").textContent = "—";
+  setDot("");
+}
+
+// ── Main agent runner
+async function runAgent() {
+  const task = document.getElementById("taskInput").value.trim();
+  if (!task) return;
+
+  const runBtn = document.getElementById("runBtn");
+  logEl = document.getElementById("logBody");
+  logEl.innerHTML = "";
+  stepCount = 0; toolCount = 0;
+  startTime = Date.now();
+  runBtn.disabled = true;
+  setDot("running");
+  setStatus("running");
+
+  addLog("🎯", `Task received: "${task}"`, "step");
+  await delay(400);
+  addLog("🧠", "Analyzing task and planning tool calls...", "info");
+  await delay(600);
+
+  const steps = buildAgentSteps(task);
+
+  for (const s of steps) {
+    stepCount++;
+    toolCount++;
+    document.getElementById("statSteps").textContent = stepCount;
+    document.getElementById("statTools").textContent = toolCount;
+
+    addLog("🔧", `Calling tool: <b>${s.tool}</b>`, "tool");
+    await delay(500);
+    addLog("   ", `Args: ${JSON.stringify(s.args)}`, "info");
+    await delay(700);
+
+    const result = executeTool(s.tool, s.args);
+    addLog("✅", `Result: ${result}`, "result");
+    await delay(400);
+  }
+
+  addLog("💡", "Synthesizing results into final answer...", "info");
+  await delay(800);
+
+  const finalAnswer = `Based on the gathered information:\n`
+    + steps.map((s,i) => `${i+1}. [${s.tool}] → Completed successfully.`).join("\n")
+    + `\n\nConclusion: Task "${task}" has been completed using ${stepCount} reasoning step(s). All tool calls returned valid results.`;
+
+  addLog("🤖", finalAnswer, "answer");
+
+  const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+  document.getElementById("statTime").textContent = elapsed + "s";
+  setStatus("done ✓");
+  setDot("done");
+  runBtn.disabled = false;
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
